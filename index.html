@@ -732,11 +732,24 @@
     watchAll();
   }
   async function initDb(){
-    if (!window.supabase || !window.SUPABASE_URL || /COLE_AQUI/.test(window.SUPABASE_URL + window.SUPABASE_ANON_KEY)){
-      document.body.insertAdjacentHTML("beforeend", '<div style="padding:24px;font-family:sans-serif;">Preencha o arquivo <b>config.js</b> com a URL e a chave do Supabase.</div>');
-      return;
-    }
-    sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+    var cfgUrl = null, cfgKey = null;
+    (function(){
+      function scan(o, depth){
+        if (!o || depth > 2) return;
+        Object.keys(o).forEach(function(k){
+          var v; try{ v = o[k]; }catch(e){ return; }
+          if (typeof v === "string"){
+            if (!cfgUrl && /^https:\/\/[a-z0-9]+\.supabase\.co\/?$/i.test(v.trim())) cfgUrl = v.trim().replace(/\/$/,"");
+            if (!cfgKey && (/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(v.trim()) || /^sb_publishable_/.test(v.trim()))) cfgKey = v.trim();
+          } else if (v && typeof v === "object" && depth < 2 && k !== "window" && k !== "document" && k !== "parent" && k !== "top" && k !== "self" && k !== "frames" && k !== "location"){ if (/supabase|config|sb/i.test(k)) scan(v, depth+1); }
+        });
+      }
+      scan(window, 0);
+    })();
+    function fail(m){ document.body.insertAdjacentHTML("afterbegin", '<div style="position:fixed;inset:0;z-index:9999;background:#fff;color:#1E1A2B;padding:28px;font-family:sans-serif;line-height:1.5;"><b>Painel Bolso</b><p>'+m+'</p></div>'); }
+    if (!window.supabase){ fail("Não consegui carregar o Supabase (biblioteca bloqueada ou sem internet). Atualize a página."); return; }
+    if (!cfgUrl || !cfgKey){ fail("Não encontrei a URL e a chave do Supabase no arquivo <b>config.js</b>. Confira se o arquivo está no repositório, na mesma pasta do index.html."); return; }
+    sb = window.supabase.createClient(cfgUrl, cfgKey);
     var recovery = /type=recovery/.test(location.hash);
     sb.auth.onAuthStateChange(function(ev){ if (ev === "PASSWORD_RECOVERY") authScreen("new"); if (ev === "SIGNED_OUT") location.reload(); });
     var r = await sb.auth.getSession();
